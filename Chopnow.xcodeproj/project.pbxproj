@@ -45,6 +45,11 @@
 			path = ChopnowUITests;
 			sourceTree = "<group>";
 		};
+		D6CD4553303595BB00FEB37C /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -79,6 +84,7 @@
 				D6CD4539303593ED00FEB37C /* ChopnowTests */,
 				D6CD4543303593ED00FEB37C /* ChopnowUITests */,
 				D6CD452A303593ED00FEB37C /* Products */,
+				D6CD4553303595BB00FEB37C /* App */,
 			);
 			sourceTree = "<group>";
 		};
@@ -109,6 +115,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				D6CD452B303593ED00FEB37C /* Chopnow */,
+				D6CD4553303595BB00FEB37C /* App */,
 			);
 			name = Chopnow;
 			packageProductDependencies = (
