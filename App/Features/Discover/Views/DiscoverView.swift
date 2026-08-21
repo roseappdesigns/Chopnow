@@ -5,23 +5,41 @@ struct DiscoverView: View {
     @StateObject private var viewModel = DiscoverViewModel()
 
     var body: some View {
-        VStack(spacing: 0) {
+        NavigationStack {
+            VStack(spacing: 0) {
 
-            header
+                header
 
-            mainContent
-                .padding(.top, 95)
+                mainContent
+                    .padding(.top, contentTopPadding)
 
-            Spacer()
+                Spacer()
 
-            composer
+                composer
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
+            .background(
+                ChopnowColors.background
+                    .ignoresSafeArea()
+            )
+            .navigationDestination(
+                item: Binding(
+                    get: {
+                        viewModel.selectedRecommendation
+                    },
+                    set: { newValue in
+                        if newValue == nil {
+                            viewModel.clearSelectedRecommendation()
+                        }
+                    }
+                )
+            ) { recommendation in
+                RecommendationDetailView(
+                    recommendation: recommendation
+                )
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 12)
-        .background(
-            ChopnowColors.background
-                .ignoresSafeArea()
-        )
     }
 
     // MARK: - Header
@@ -61,6 +79,16 @@ struct DiscoverView: View {
 
         case .interpreting:
             interpretingContent
+
+        case .clarifying:
+            clarificationContent
+            
+        case .failed(let message):
+                failureContent(message: message)
+            
+        case .recommendations:
+            recommendationsContent
+            
         }
     }
 
@@ -154,6 +182,40 @@ struct DiscoverView: View {
         )
     }
 
+    // MARK: - Clarification State
+
+    private var clarificationContent: some View {
+        VStack(spacing: 18) {
+
+            Image(systemName: "questionmark.bubble.fill")
+                .font(.system(size: 32))
+                .foregroundStyle(ChopnowColors.primaryOrange)
+
+            Text("Just one thing…")
+                .font(
+                    .system(
+                        size: 26,
+                        weight: .bold,
+                        design: .rounded
+                    )
+                )
+                .foregroundStyle(ChopnowColors.primaryText)
+
+            Text(
+                viewModel.clarificationReason?.question
+                ?? "Can you tell me a little more?"
+            )
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(ChopnowColors.primaryText)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 290)
+
+            Text("Your answer will help me narrow this down.")
+                .font(.subheadline)
+                .foregroundStyle(ChopnowColors.secondaryText)
+                .multilineTextAlignment(.center)
+        }
+    }
     // MARK: - Starter Prompts
 
     private var starterPrompts: some View {
@@ -202,6 +264,74 @@ struct DiscoverView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+    
+    // MARK: - Failure State
+
+    private func failureContent(
+        message: String
+    ) -> some View {
+
+        VStack(spacing: 18) {
+
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(ChopnowColors.primaryOrange)
+
+            Text("Something went wrong")
+                .font(
+                    .system(
+                        size: 25,
+                        weight: .bold,
+                        design: .rounded
+                    )
+                )
+                .foregroundStyle(ChopnowColors.primaryText)
+
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(ChopnowColors.secondaryText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 290)
+        }
+    }
+    
+    // MARK: - Recommendations State
+
+    private var recommendationsContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Here’s what fits")
+                        .font(
+                            .system(
+                                size: 26,
+                                weight: .bold,
+                                design: .rounded
+                            )
+                        )
+                        .foregroundStyle(ChopnowColors.primaryText)
+
+                    Text(
+                        "Based on what you told me, these are the strongest matches."
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(ChopnowColors.secondaryText)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ForEach(viewModel.recommendations) { recommendation in
+                    RecommendationCard(
+                        recommendation: recommendation
+                    ) {
+                        viewModel.selectRecommendation(recommendation)
+                    }
+                }
+            }
+            .padding(.bottom, 110)
+        }
+        .scrollIndicators(.hidden)
     }
 
     // MARK: - Composer
@@ -280,6 +410,16 @@ struct DiscoverView: View {
                     lineWidth: 1
                 )
         )
+    }
+    
+    private var contentTopPadding: CGFloat {
+        switch viewModel.state {
+        case .idle, .interpreting, .clarifying, .failed:
+            return 95
+
+        case .recommendations:
+            return 24
+        }
     }
 
     // MARK: - Actions
