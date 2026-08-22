@@ -25,7 +25,8 @@ final class DiscoverViewModel: ObservableObject {
     init(
         interpretationService: InterpretationService? = nil,
         interpretationPolicy: InterpretationPolicy? = nil,
-        recommendationService: RecommendationService? = nil
+        recommendationService: RecommendationService? = nil,
+        refinementService: RefinementService? = nil
     ) {
         self.interpretationService =
             interpretationService ?? MockInterpretationService()
@@ -35,6 +36,9 @@ final class DiscoverViewModel: ObservableObject {
 
         self.recommendationService =
             recommendationService ?? MockRecommendationService()
+
+        self.refinementService =
+            refinementService ?? MockRefinementService()
     }
    
     @Published private(set) var recommendations: [FoodRecommendation] = []
@@ -43,12 +47,29 @@ final class DiscoverViewModel: ObservableObject {
     
     @Published private(set) var selectedRecommendation: FoodRecommendation?
     
+    @Published private(set) var session: DiscoverSession?
+    
+    private let refinementService: RefinementService
+    
     func submitPrompt() {
         let trimmedPrompt = prompt.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
 
         guard !trimmedPrompt.isEmpty else { return }
+
+        if state == .recommendations,
+           let currentRequest = session?.interpretedRequest {
+
+            Task {
+                await refineRecommendations(
+                    message: trimmedPrompt,
+                    currentRequest: currentRequest
+                )
+            }
+
+            return
+        }
 
         state = .interpreting
 
@@ -60,8 +81,7 @@ final class DiscoverViewModel: ObservableObject {
 
                 handleInterpretation(request)
 
-            }
-            catch {
+            } catch {
                 state = .failed(
                     message: "I couldn’t understand that right now. Please try again."
                 )
@@ -70,28 +90,32 @@ final class DiscoverViewModel: ObservableObject {
     }
     
     func handleInterpretation(
-            _ request: InterpretedRequest
-        ) {
-            interpretedRequest = request
+        _ request: InterpretedRequest
+    ) {
+        interpretedRequest = request
 
-            let decision = interpretationPolicy.evaluate(
-                request: request
-            )
+        session = DiscoverSession(
+            originalPrompt: prompt,
+            interpretedRequest: request
+        )
 
-            switch decision {
+        let decision = interpretationPolicy.evaluate(
+            request: request
+        )
 
-            case .proceed:
-                clarificationReason = nil
+        switch decision {
+        case .proceed:
+            clarificationReason = nil
 
-                Task {
-                    await loadRecommendations(for: request)
-                }
-
-            case .clarify(let reason):
-                clarificationReason = reason
-                state = .clarifying
+            Task {
+                await loadRecommendations(for: request)
             }
+
+        case .clarify(let reason):
+            clarificationReason = reason
+            state = .clarifying
         }
+    }
     
     private func loadRecommendations(
         for request: InterpretedRequest
@@ -102,6 +126,8 @@ final class DiscoverViewModel: ObservableObject {
             )
 
             recommendations = results
+            session?.recommendations = results
+            session?.updatedAt = Date()
             state = .recommendations
 
         } catch {
@@ -119,6 +145,39 @@ final class DiscoverViewModel: ObservableObject {
     
     func clearSelectedRecommendation() {
         selectedRecommendation = nil
+    }
+    
+    private func refineRecommendations(
+        message: String,
+        currentRequest: InterpretedRequest
+    ) async {
+
+        state = .interpreting
+
+        do {
+            let refinementRequest = RefinementRequest(
+                message: message,
+                currentRequest: currentRequest
+            )
+
+            let updatedRequest = try await refinementService.refine(
+                request: refinementRequest
+            )
+
+            interpretedRequest = updatedRequest
+
+            session?.interpretedRequest = updatedRequest
+            session?.updatedAt = Date()
+
+            await loadRecommendations(
+                for: updatedRequest
+            )
+
+        } catch {
+            state = .failed(
+                message: "I couldn’t update those recommendations right now."
+            )
+        }
     }
     
 }
